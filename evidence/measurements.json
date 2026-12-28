@@ -1,0 +1,42 @@
+{
+  "firstDownloadGzKB": 7.1,
+  "budgetKB": 200,
+  "stretchKB": 124,
+  "bootFps": 60,
+  "bootEnemies": 16,
+  "bootKills15s": 7,
+  "bot120s": {
+    "seed": "DAWN28",
+    "kills": 245,
+    "level": 7,
+    "peakEnemies": 37,
+    "hash": "b4bf2e2b"
+  },
+  "stress500msPerTick": 0.055,
+  "tests": "6/6",
+  "liveDeployment": "afb008cd",
+  "githubCommit": "47f253ab",
+  "docSync2026-12-28": {
+    "task": "AB baseline doc sync",
+    "firstDownloadGzKB": 7.1,
+    "totalShippedGzKB": 7.1,
+    "budget": "PASS (first<=200,total<=300 measured separately)",
+    "tests": "6/6",
+    "botDAWN28": {
+      "kills": 245,
+      "level": 7,
+      "peakEnemies": 37,
+      "hash": "b4bf2e2b"
+    },
+    "stress500msPerTickThisRun": 0.165,
+    "boot": {
+      "seed": "DAWN28",
+      "hudAfter8s": "8s kills8 Lv1 58fps/4 enemies",
+      "screenshots": [
+        "evidence/03-baseline-boot.png",
+        "evidence/04-baseline-gameplay.png"
+      ]
+    },
+    "note": "stress ms/tick varies by machine load; original 0.055 was builder run"
+  }
+}
