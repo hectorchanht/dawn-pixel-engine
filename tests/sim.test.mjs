@@ -185,3 +185,8 @@ test('two level-ups in one tick grant two upgrade choices', { todo: 'BUG src/sim
   applyUpgrade(sim, 0);
   assert.ok(sim.pendingLevel);
 });
+
+test('replay hash notices lost health', { todo: 'BUG src/sim.hot.js: mixHash never sees php, xp or level' }, () => {
+  const run = damage => replayHash('DAWN28', 600, (t, sim) => { if (t === 100) sim.php -= damage; return IDLE; }).hash;
+  assert.notEqual(run(0), run(20));
+});

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createSim, stepSim } from '../src/sim.hot.js';
-import { bootMain } from './fake-dom.mjs';
+import { SPRITES } from '../src/sprites.js';
+import { bootMain, FakeAudioContext } from './fake-dom.mjs';
 
 async function boot(t, options) {
   const env = await bootMain(options);
@@ -84,8 +85,12 @@ test('touch drag starts the game and steers, lifting the finger stops', async t 
   assert.ok(sim.px < 0);
   await env.win.fire('pointerup');
   const px = sim.px;
+  await canvas.fire('pointermove', { clientX: 20, clientY: 100 });
   env.frame(50);
   assert.equal(sim.px, px);
+  await press(env, 'd');
+  env.frame(50);
+  assert.ok(sim.px > px);
 });
 
 test('level-up shows the picker and each choice applies its own upgrade', async t => {
@@ -163,4 +168,113 @@ test('an interrupted touch stops the player', { todo: 'BUG src/main.js: no point
   await env.win.fire('pointercancel');
   env.frame(50);
   assert.equal(sim.px, 0);
+});
+
+test('each kill and each level-up plays its sound once', async t => {
+  const env = await boot(t);
+  env.engine.start();
+  const sim = env.engine.sim(), { tones } = FakeAudioContext.instances.at(-1);
+  const played = () => tones.splice(0).map(o => o.frequency.value);
+  sim.kills = 1;
+  env.frame(1);
+  assert.deepEqual(played(), [220]);
+  sim.level = 2;
+  env.frame(1);
+  assert.deepEqual(played(), [523, 784]);
+  env.frame(1);
+  assert.deepEqual(played(), []);
+});
+
+test('the HUD and xp bar show the live run', async t => {
+  const env = await boot(t);
+  const sim = env.engine.sim();
+  Object.assign(sim, { time: 34.9, kills: 12, level: 3, php: 41.2, xp: 2, xpNext: 8 });
+  sim.ealive[0] = 1;
+  env.frame(16);
+  for (const part of ['34s', '💀 12', 'Lv3', '❤️ 42', 'seed DAWN28', '/1敵']) assert.ok(env.elements.hud.textContent.includes(part), part);
+  assert.equal(env.elements.xpfill.style.width, '25%');
+  sim.xp = 20;
+  env.frame(16);
+  assert.equal(env.elements.xpfill.style.width, '100%');
+});
+
+test('resize refits the canvas and the camera stays centred on the player', async t => {
+  const env = await boot(t);
+  const canvas = env.elements.game, sim = env.engine.sim();
+  assert.deepEqual([canvas.width, canvas.height], [640, 1136]);
+  globalThis.innerWidth = 800; globalThis.innerHeight = 400;
+  await env.win.fire('resize');
+  assert.deepEqual([canvas.width, canvas.height], [1600, 800]);
+  sim.px = 30; sim.py = -10;
+  canvas.ctx.calls.length = 0;
+  env.frame(16);
+  assert.deepEqual(canvas.ctx.calls.find(c => c.op === 'translate').args, [800 - 60, 400 + 20]);
+});
+
+test('each enemy type is drawn with its own sprite at its own position', async t => {
+  const env = await boot(t);
+  const sim = env.engine.sim(), { ctx } = env.elements.game;
+  const column = name => Object.keys(SPRITES).indexOf(name) * 32;
+  ['slime', 'runner', 'tank'].forEach((name, type) => {
+    sim.ealive.fill(0);
+    sim.ealive[5] = 1; sim.etype[5] = type; sim.ex[5] = 100; sim.ey[5] = 50;
+    ctx.calls.length = 0;
+    env.frame(16);
+    const enemy = ctx.calls.filter(c => c.op === 'drawImage').at(-2).args;
+    assert.equal(enemy[1], column(name), name);
+    assert.deepEqual([enemy[5] + enemy[7] / 2, enemy[6] + enemy[8] / 2], [100, 50], name);
+  });
+});
+
+test('a shot draws a tracer to its target, then the tracer goes away', async t => {
+  const env = await boot(t);
+  const sim = env.engine.sim(), { ctx } = env.elements.game;
+  const tracers = () => {
+    ctx.calls.length = 0;
+    env.frame(16);
+    return ctx.calls.filter(c => c.op === 'lineTo' && c.args[0] === 123 && c.args[1] === 45).length;
+  };
+  Object.assign(sim, { tick: 10, shotTick: 10, lastShotX: 123, lastShotY: 45 });
+  assert.equal(tracers(), 1);
+  sim.tick = 14;
+  assert.equal(tracers(), 0);
+});
+
+test('one failed draw does not stop the game loop', async t => {
+  const env = await boot(t);
+  env.engine.start();
+  const sim = env.engine.sim(), { ctx } = env.elements.game;
+  ctx.drawImage = () => { throw new Error('lost context'); };
+  assert.throws(() => env.frame(50), /lost context/);
+  delete ctx.drawImage;
+  const { tick } = sim;
+  env.frame(50);
+  assert.ok(sim.tick > tick);
+});
+
+test('losing window focus with a key held stops the player', { todo: 'BUG src/main.js: no blur handler, so the held key never releases' }, async t => {
+  const env = await boot(t);
+  env.engine.start();
+  await press(env, 'd');
+  await env.win.fire('blur');
+  env.frame(50);
+  assert.equal(env.engine.sim().px, 0);
+});
+
+test('picking up a gem plays the gem sound', { todo: 'BUG src/main.js: the gem sound exists but nothing triggers it' }, async t => {
+  const env = await boot(t);
+  env.engine.start();
+  const sim = env.engine.sim();
+  sim.gx[0] = 5; sim.galive[0] = 1;
+  env.frame(50);
+  assert.equal(sim.xp, 1);
+  assert.ok(FakeAudioContext.instances.at(-1).tones.some(o => o.frequency.value === 880));
+});
+
+test('the game still starts when the browser has no audio', { todo: 'BUG src/main.js start(): chip.start() throws before the start overlay is hidden, and a second click does nothing' }, async t => {
+  const env = await boot(t);
+  delete globalThis.window.AudioContext;
+  await env.elements.start.fire('click').catch(() => {});
+  await env.elements.start.fire('click');
+  assert.equal(env.elements.start.style.display, 'none');
 });

@@ -25,6 +25,10 @@ test('atlas gives each sprite its own cell and paints every solid pixel', t => {
   const rects = canvas.ctx.calls.filter(c => c.op === 'fillRect');
   const solid = names.flatMap(n => [...SPRITES[n].join('')]).filter(c => c !== '.').length;
   assert.equal(rects.length, solid);
+  names.forEach((name, i) => {
+    const painted = rects.filter(r => Math.floor(r.args[0] / 32) === i).length;
+    assert.equal(painted, [...SPRITES[name].join('')].filter(c => c !== '.').length, name);
+  });
   for (const { args: [x, y, w, h] } of rects) {
     assert.ok(x >= 0 && x + w <= canvas.width && y >= 0 && y + h <= canvas.height);
   }

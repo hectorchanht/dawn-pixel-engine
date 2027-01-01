@@ -77,7 +77,12 @@ export async function bootMain({ search = '?seed=DAWN28', clipboardFails = false
     }
   };
   env.win = win;
-  env.frame = ms => { env.now += ms; env.raf(env.now); };
+  env.frame = ms => {
+    const draw = env.raf;
+    env.raf = null;
+    env.now += ms;
+    draw(env.now);
+  };
   try {
     await import(`../src/main.js?boot=${boots++}`);
   } catch (error) {
